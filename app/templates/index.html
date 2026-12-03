@@ -71,6 +71,7 @@
       <td class="small">
         {% if j.open %}<span class="tag warn">{{ j.open }} in Erkennung</span>{% endif %}
         <span class="tag {{ 'ok' if j.sheets and j.reviewed >= j.sheets else '' }}">{{ j.reviewed }}/{{ j.sheets }} geprüft</span>
+        {% if j.unterschriften %}{% set u = j.unterschriften %}<span class="tag {{ 'ok' if not u.fehlen else 'warn' }}" title="{{ ('Fehlt noch: ' ~ u.fehlen|join(', ')) if u.fehlen else 'alle unterschrieben' }}">{{ u.unterschrieben }}/{{ u.namen }} unterschrieben</span>{% endif %}
       </td>
       <td class="small">{% if j.export %}<a href="/vorgang/{{ j.id }}/download">herunterladen</a>{% else %}
         <form method="post" action="/vorgang/{{ j.id }}/export" style="margin:0"><button class="small" {{ '' if status.template else 'disabled' }}>erzeugen</button></form>{% endif %}</td>

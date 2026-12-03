@@ -158,6 +158,18 @@ def _mark_stale(job: dict[str, Any]) -> None:
         job["export"]["veraltet"] = True
 
 
+def _strip_marks(sheet: F.Sheet, values: dict[str, Any] | None) -> dict[str, Any]:
+    """Sheet values without the per-row checkboxes, trailing empty rows dropped."""
+    values = values or {}
+    out = {"fields": {k: v for k, v in (values.get("fields") or {}).items() if v not in (None, "")}, "tables": {}}
+    for t in sheet.tables:
+        rows = [{k: (r.get(k) or "") for k, *_ in t.columns} for r in (values.get("tables") or {}).get(t.key) or []]
+        while rows and not any(rows[-1].values()):
+            rows.pop()
+        out["tables"][t.key] = rows
+    return out
+
+
 def _page(job: dict[str, Any], n: int) -> dict[str, Any]:
     for p in job["pages"]:
         if p["n"] == n:
@@ -174,6 +186,7 @@ def index(request: Request):
         "open": sum(p.get("recog") == J.R_OPEN for p in j["pages"]),
         "reviewed": len(j["reviewed"]), "sheets": sum(1 for p in j["pages"] if p.get("sheet")),
         "export": (j.get("export") or {}).get("file"),
+        "unterschriften": rules.unterschriften_liste(j["data"]),
     } for j in jobs]
     return templates.TemplateResponse(request, "index.html", {
         "jobs": rows, "status": _status(), "sheets": F.SHEETS, "default_sheets": DEFAULT_MANUAL_SHEETS,
@@ -283,6 +296,7 @@ def page_view(request: Request, job_id: str, n: int):
         "move_targets": _move_targets(job), "belegt": request.query_params.get("belegt"),
         "can_move": not J.is_import(job),
         "kept": P.KIND_LABELS.get(page["kept"]["base"], page["kept"]["base"]) if page.get("kept") else None,
+        "unterschriften": rules.unterschriften_liste(job["data"]) if sheet and sheet.key == "teilnehmer" else None,
     }
     return templates.TemplateResponse(request, "page.html", ctx)
 
@@ -320,8 +334,11 @@ def _form_values(sheet: F.Sheet, form) -> dict[str, Any]:
     for t in sheet.tables:
         rows = []
         for i in range(t.rows):
-            rows.append({k: str(form.get(f"t:{t.key}:{i}:{k}", "")).strip() for k, *_ in t.columns})
-        while rows and not any(rows[-1].values()):
+            row = {k: str(form.get(f"t:{t.key}:{i}:{k}", "")).strip() for k, *_ in t.columns}
+            for k, _lbl in t.marks:
+                row[k] = "ja" if form.get(f"t:{t.key}:{i}:{k}") else ""
+            rows.append(row)
+        while rows and not any(rows[-1].get(k) for k, *_ in t.columns):
             rows.pop()
         out["tables"][t.key] = rows
     return out
@@ -337,7 +354,8 @@ async def page_save(request: Request, job_id: str, n: int):
     values = _form_values(sheet, form)
 
     def apply(j):
-        _mark_stale(j)
+        if _strip_marks(sheet, j["data"].get(sheet.key)) != _strip_marks(sheet, values):
+            _mark_stale(j)  # a signature tick alone never reaches the workbook
         j["data"][sheet.key] = values
         if sheet.key not in j["reviewed"]:
             j["reviewed"].append(sheet.key)
@@ -584,11 +602,20 @@ def _vn_page(request: Request):
     info = VN.basis_info()
     rows = VN.entries(info["jahr"] if info else None)
     st = VN.stand()
+    basis = VN.basis_rows() if info else []
+    final = [e for e in rows if e["status"] == VN.FINAL]
+    pairs, proposed = VN.pairing(final, basis) if info else ({}, set())
+    bmap = {b["row"]: b for b in basis}
     ctx = {"status": _status(), "info": info, "rows": rows, "stand": st, "final": VN.FINAL,
            "settings": VN.settings(), "chart": _vn_chart(st["summary"]) if st else None,
            "outdated": st is not None and VN.is_outdated(st, info, rows),
            "written": {w["id"]: w["row"] for w in (st or {}).get("written", [])},
-           "skipped": set((st or {}).get("skipped", [])),
+           "replaced": {w["id"]: w["row"] for w in (st or {}).get("replaced", [])},
+           "basis": basis, "pairs": pairs, "proposed": proposed,
+           "paired": {jid: bmap[r] for jid, r in pairs.items()},
+           "diffs": {e["id"]: VN.differences(e, bmap[pairs[e["id"]]]) for e in final if e["id"] in pairs},
+           "only_basis": [b for b in basis if b["row"] not in set(pairs.values())],
+           "duplicates": VN.duplicates(final),
            "raumkosten_eigen": RK.saved() is not None}
     return templates.TemplateResponse(request, "verwendungsnachweis.html", ctx)
 
@@ -685,6 +712,25 @@ def _number(text: Any) -> float | None:
         return float(t)
     except ValueError:
         raise HTTPException(400, f"Keine Zahl: {text}")
+
+
+@app.post("/verwendungsnachweis/zuordnung")
+async def vn_pairing(request: Request):
+    """Which hand-typed Kosten row each Vorgang replaces ("neu" = an extra row)."""
+    form = await request.form()
+    wahl: dict[str, Any] = {}
+    for key, value in form.items():
+        if key.startswith("z:"):
+            v = str(value)
+            wahl[key[2:]] = int(v) if v.isdigit() else VN.NEU
+    try:
+        VN.save_choices(wahl)
+    except FileNotFoundError:
+        raise HTTPException(409, "Erst den Verwendungsnachweis hochladen")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    _vn_calculate()
+    return RedirectResponse("/verwendungsnachweis#abgleich", 303)
 
 
 @app.post("/verwendungsnachweis/einstellungen")

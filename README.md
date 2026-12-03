@@ -170,8 +170,9 @@ Datei `Verwendungsnachweis <Jahr>.xlsx`:
 - übernommen werden nur Vorgänge des gewählten Jahres mit Art „Ausbildung“ oder „Übung“, die
   vollständig geprüft sind und deren Excel aktuell ist; die Übersicht nennt bei jedem anderen
   Vorgang den Grund
-- Zeilen, die schon in der Datei stehen (gleiches Datum und Thema), werden nicht doppelt
-  eingetragen
+- steht eine Veranstaltung schon von Hand in der Datei, ersetzt der Vorgang diese Zeile statt
+  sie doppelt einzutragen; die App schlägt die Zeile nach Datum, Thema und Betrag vor, die
+  Zuordnung lässt sich auf der Seite ändern
 
 Die Seite zeigt die Summen für Übungen, Ausbildung und Verwaltung, den Eigenanteil und als Grafik
 die Aufteilung der Ausgaben mit Markierungen für die Zuwendung und den Mindestanteil.

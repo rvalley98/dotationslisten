@@ -44,6 +44,9 @@ class Table:
     rows: int
     columns: tuple[tuple[str, str, str, str], ...]  # (key, label, column, type)
     row_step: int = 1
+    # per-row checkboxes (key, label): shown and ticked in the review, never written into the
+    # workbook ("ja" or "")
+    marks: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -119,6 +122,7 @@ TEILNEHMER = Sheet(
                 ("vorname", "Vorname", "C", TEXT),
                 ("wohnort", "Wohnort", "E", TEXT),
             ),
+            marks=(("unterschrieben", "unterschrieben"),),
         ),
     ),
 )

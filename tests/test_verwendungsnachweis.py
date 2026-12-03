@@ -18,6 +18,7 @@ def basis(tmp_path, monkeypatch, vn_xlsx):
     monkeypatch.setattr(C, "VN_DIR", tmp_path)
     monkeypatch.setattr(C, "VN_SETTINGS", tmp_path / "einstellungen.json")
     monkeypatch.setattr(C, "VN_RAUMKOSTEN", tmp_path / "raumkosten.json")
+    monkeypatch.setattr(C, "VN_ZUORDNUNG", tmp_path / "zuordnung.json")
     shutil.copy(vn_xlsx, C.VN_BASIS)
     return C.VN_BASIS
 
@@ -48,13 +49,50 @@ def test_rows_go_into_free_rows_and_sums_follow(basis, tmp_path):
     assert ws.protection.sheet  # sheet protection kept
 
 
-def test_rows_already_in_the_base_are_not_duplicated(basis, tmp_path):
+def test_vorgang_replaces_its_hand_typed_row(basis, tmp_path):
     kosten = openpyxl.load_workbook(basis)["Kosten"]
     datum, thema = kosten["H88"].value, kosten["F88"].value  # an entry typed by hand
-    result = VN.generate([row("dup", datum.date().isoformat(), thema.upper()),
-                          row("x", "2026-11-01", "Neu"), row("x2", "2026-11-01", "neu")], tmp_path / "vn.xlsx")
-    assert result["skipped"] == ["dup", "x2"]
-    assert [w["id"] for w in result["written"]] == ["x"]
+    rows = [row("dup", datum.date().isoformat(), thema.upper(), gesamt=999.0),
+            row("x", "2026-11-01", "Neu"), row("x2", "2026-11-01", "neu")]
+    pairs, proposed = VN.pairing(rows, VN.basis_rows(), wahl={})
+    assert pairs == {"dup": 88} and proposed == {"dup"}
+    result = VN.generate(rows, tmp_path / "vn.xlsx", pairs)
+    assert result["replaced"] == [{"id": "dup", "row": 88}]
+    assert [w["id"] for w in result["written"]] == ["x", "x2"]  # same date and Thema: both kept
+    ws = openpyxl.load_workbook(tmp_path / "vn.xlsx")["Kosten"]
+    assert ws["I88"].value == 999.0 and ws["F88"].value == thema.upper()  # the Vorgang wins
+    assert VN.duplicates(rows) == {"x", "x2"}
+
+
+def test_pairs_despite_typos_other_day_or_amount():
+    basis = [{"row": 86, "datum": "2026-05-02", "thema": "SR Ausbildung", "art": "Ausbildung", "gesamt": 69.52, "anteil": 1},
+             {"row": 87, "datum": "2026-05-03", "thema": "SR Ausbildung", "art": "Ausbildung", "gesamt": 322.96, "anteil": 1},
+             {"row": 90, "datum": "2026-05-14", "thema": "KatS LV Übung", "art": "Übung", "gesamt": 72.8, "anteil": 1},
+             {"row": 91, "datum": "2026-05-15", "thema": "KatS LV Übung", "art": "Übung", "gesamt": 72.8, "anteil": 1},
+             {"row": 84, "datum": "2026-03-08", "thema": "Prüfung Ausbilder BOS", "art": "Ausbildung", "gesamt": 369.48, "anteil": 0.5},
+             {"row": 106, "datum": "2026-06-08", "thema": "Signallmann", "art": "Ausbildung", "gesamt": 4.68, "anteil": 1},
+             {"row": 83, "datum": "2026-01-20", "thema": "Fahrerschulung Multiausbildung", "art": "Ausbildung", "gesamt": 0, "anteil": 1}]
+    rows = [row("a", "2026-05-02", "SR Ausbildug", gesamt=69.52), row("b", "2026-05-03", "SR Ausbildug", gesamt=328.96),
+            row("c", "2026-05-15", "KatS LV Übung", gesamt=172.8), row("d", "2026-05-14", "KatS LV Übung", gesamt=172.8),
+            row("e", "2026-03-07", "Prüfung Ausbilder Sprechfunk", gesamt=369.48),
+            row("f", "2026-11-25", "Signallmann Ausbildung", gesamt=4.68),
+            row("g", "2026-10-17", "KatS Bezirksübung", gesamt=108.8)]
+    pairs, _ = VN.pairing(rows, basis, wahl={})
+    assert pairs == {"a": 86, "b": 87, "c": 91, "d": 90, "e": 84, "f": 106}
+    assert VN.differences(rows[1], basis[1]) == ["thema", "art", "gesamt"]  # row() makes an Übung
+    # the user's choice wins; a row is used only once
+    pairs, proposed = VN.pairing(rows, basis, wahl={"f": VN.NEU, "g": 83})
+    assert "f" not in pairs and pairs["g"] == 83 and "g" not in proposed and "a" in proposed
+
+
+def test_choices_belong_to_the_uploaded_file(basis):
+    VN.save_choices({"a": 88, "b": VN.NEU})
+    assert VN.choices() == {"a": 88, "b": "neu"}
+    with pytest.raises(ValueError):
+        VN.save_choices({"a": 88, "b": 88})
+    import os
+    os.utime(basis, (1, 1))  # another file uploaded
+    assert VN.choices() == {}
 
 
 def test_settings_zuwendung_and_mindestanteil(basis, tmp_path):
@@ -135,3 +173,17 @@ def test_raumkosten_form_round_trip_and_checks():
                             ("g0_r0_anteil", "120", "höchstens 100"), ("g0_r0_groesse", "zwölf", "keine Zahl")]:
         with pytest.raises(ValueError, match=msg):
             RK.from_form(form | {key: value})
+
+
+def test_pairing_route_saves_and_recalculates(basis, data_dir, monkeypatch):
+    monkeypatch.setenv("WORKER", "0")
+    calls = []
+    monkeypatch.setattr(VN, "calculate", lambda: calls.append(1))
+    from fastapi.testclient import TestClient
+
+    from app import main
+    with TestClient(main.app) as client:
+        r = client.post("/verwendungsnachweis/zuordnung", data={"z:a": "88", "z:b": "neu"}, follow_redirects=False)
+        assert r.status_code == 303 and calls == [1]
+        assert VN.choices() == {"a": 88, "b": "neu"}
+        assert client.post("/verwendungsnachweis/zuordnung", data={"z:a": "88", "z:b": "88"}).status_code == 400

@@ -27,6 +27,22 @@ def teilnehmeranzahl(data: dict[str, Any]) -> int | None:
     return names or None
 
 
+def unterschriften_liste(data: dict[str, Any]) -> dict[str, Any] | None:
+    """Signatures on the Teilnehmerliste: how many of the listed people have signed, and who is
+    still missing. None without names, or when signatures were never recorded (a Vorgang imported
+    from Excel: nobody ticked or scanned anything)."""
+    rows = ((data.get("teilnehmer") or {}).get("tables") or {}).get("teilnehmer") or []
+    if not any(isinstance(r, dict) and "unterschrieben" in r for r in rows):
+        return None
+    named = [r for r in rows if isinstance(r, dict) and ((r.get("name") or "").strip() or (r.get("vorname") or "").strip())]
+    if not named:
+        return None
+    signed = [r for r in named if (r.get("unterschrieben") or "").strip()]
+    missing = [" ".join(p for p in ((r.get("vorname") or "").strip(), (r.get("name") or "").strip()) if p) for r in named
+               if r not in signed]
+    return {"namen": len(named), "unterschrieben": len(signed), "fehlen": missing}
+
+
 def apply_teilnehmeranzahl(data: dict[str, Any], only_if_empty: bool = False) -> None:
     fields = (data.get("tagegeld") or {}).get("fields")
     if fields is None:

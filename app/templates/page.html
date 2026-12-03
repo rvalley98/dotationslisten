@@ -83,15 +83,22 @@ table.t td { padding:3px 4px; border:0; } table.t th { padding:3px 4px; }
 
       {% for tb in tables %}
       <h2 style="margin-top:10px">{{ tb.t.label }}</h2>
+      {% if unterschriften and tb.t.marks %}{% set u = unterschriften %}
+      <p class="small"><span class="tag {{ 'ok' if not u.fehlen else 'warn' }}">{{ u.unterschrieben }} von {{ u.namen }} unterschrieben{% if u.fehlen %} – {{ u.fehlen|length }} fehlen{% endif %}</span>
+        {% if u.fehlen %}<span class="muted">Fehlt noch: {{ u.fehlen|join(', ') }}</span>{% endif %}</p>
+      {% endif %}
       <div style="overflow-x:auto">
       <table class="t">
-        <tr><th>#</th>{% for k, lbl, c, typ in tb.t.columns %}<th>{{ lbl }}</th>{% endfor %}</tr>
+        <tr><th>#</th>{% for k, lbl, c, typ in tb.t.columns %}<th>{{ lbl }}</th>{% endfor %}{% for k, lbl in tb.t.marks %}<th>{{ lbl }}</th>{% endfor %}</tr>
         {% for row in tb.rows %}{% set i = loop.index0 %}
         <tr>
           <td class="small muted">{{ loop.index }}</td>
           {% for k, lbl, c, typ in tb.t.columns %}{% set name = 't:' ~ tb.t.key ~ ':' ~ i ~ ':' ~ k %}
           <td><input type="text" name="{{ name }}" value="{{ row.get(k, '') }}" class="{{ 'bad' if name in hints else '' }}" title="{{ hints.get(name, '') }}">
             {% if name in hints %}<div class="msg">{{ hints[name] }}</div>{% endif %}</td>
+          {% endfor %}
+          {% for k, lbl in tb.t.marks %}
+          <td style="text-align:center"><input type="checkbox" name="t:{{ tb.t.key }}:{{ i }}:{{ k }}" value="1" {{ 'checked' if row.get(k) }} title="{{ lbl }}"></td>
           {% endfor %}
         </tr>
         {% endfor %}

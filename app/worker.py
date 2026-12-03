@@ -81,6 +81,13 @@ def recognize_one(rec: Recognizer) -> bool:
             log.exception("Unterschriften zählen fehlgeschlagen: %s Seite %s", job_id, n)
             n_signed = None
         result["fields"]["unterschriften"] = "" if n_signed is None else str(n_signed)
+    if sheet.key == "teilnehmer":
+        try:
+            signed = signatures.list_signed(image)
+        except Exception:
+            log.exception("Unterschriften prüfen fehlgeschlagen: %s Seite %s", job_id, n)
+            signed = None
+        signatures.apply_list_signed(result, signed)
     log.info("%s Seite %s (%s) erkannt in %.0fs", job_id, n, sheet.name, time.monotonic() - started)
 
     def done(j):
@@ -92,6 +99,35 @@ def recognize_one(rec: Recognizer) -> bool:
 
     _update(job_id, done)
     return True
+
+
+def tick_signatures_once() -> int:
+    """Vorgänge recognised before the signature check existed: tick "unterschrieben" from the
+    scanned Teilnehmerliste (image analysis only, the names stay as they are). Returns how many
+    Vorgänge were updated."""
+    done = 0
+    for job in J.all_jobs():
+        page = next((p for p in job["pages"] if p.get("sheet") == "teilnehmer" and p.get("image")), None)
+        rows = ((job["data"].get("teilnehmer") or {}).get("tables") or {}).get("teilnehmer") or []
+        if page is None or not rows or any("unterschrieben" in r for r in rows):
+            continue
+        try:
+            with Image.open(J.job_dir(job["id"]) / page["image"]) as im:
+                signed = signatures.list_signed(im.convert("RGB"))
+        except Exception:
+            log.exception("Unterschriften prüfen fehlgeschlagen: %s", job["id"])
+            continue
+        if signed is None:
+            continue
+
+        def tick(j):
+            rs = ((j["data"].get("teilnehmer") or {}).get("tables") or {}).get("teilnehmer") or []
+            if rs and not any("unterschrieben" in r for r in rs):
+                signatures.apply_list_signed(j["data"]["teilnehmer"], signed)
+
+        _update(job["id"], tick)
+        done += 1
+    return done
 
 
 class Worker(threading.Thread):
@@ -107,6 +143,10 @@ class Worker(threading.Thread):
 
     def run(self) -> None:
         last_status = 0.0
+        try:
+            tick_signatures_once()
+        except Exception:
+            log.exception("Unterschriften nachtragen fehlgeschlagen")
         while not self._stop.is_set():
             try:
                 intake.poll(self.rec.enabled)

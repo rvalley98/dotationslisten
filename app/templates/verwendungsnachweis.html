@@ -58,7 +58,7 @@
   </div>
   {% if stand %}{% set s = stand.summary %}
   <p class="small {{ 'warn' if outdated else 'muted' }}">Stand {{ stand.at.replace('T', ' ')[:16] }}{% if outdated %} – seitdem geändert, bitte neu berechnen{% endif %}.
-    {{ stand.written|length }} Vorgang/Vorgänge eingetragen{% if stand.skipped %}, {{ stand.skipped|length }} übersprungen (schon im Kostenblatt){% endif %}. Dauert ein paar Sekunden.</p>
+    {{ stand.written|length }} Vorgang/Vorgänge neu eingetragen{% if stand.replaced %}, {{ stand.replaced|length }} ersetzen eine schon vorhandene Zeile{% endif %}. Dauert ein paar Sekunden.</p>
   <table>
     <tr><th>Ausgaben lt. Abrechnung</th><th style="text-align:right">Betrag</th><th style="text-align:right">v. H. der Zuwendung</th></tr>
     <tr><td>Übungen</td><td style="text-align:right">{{ s.uebungen|eur }}</td><td rowspan="2" style="text-align:right;vertical-align:middle">{{ s.anteil_ua|pct }}</td></tr>
@@ -99,35 +99,67 @@
 {% endif %}
 
 
-<div class="card">
+<div class="card" id="abgleich">
   <h2 style="margin-top:0">Vorgänge</h2>
-  <p class="small muted">Ins Kostenblatt kommen nur fertige Vorgänge: alle Blätter geprüft und danach „Excel erzeugen“ geklickt. Eine Zeile mit gleichem Datum und Thema, die schon im Kostenblatt steht, wird nicht doppelt eingetragen.</p>
+  <p class="small muted">Ins Kostenblatt kommen nur fertige Vorgänge: alle Blätter geprüft und danach „Excel erzeugen“ geklickt.
+    Steht dieselbe Veranstaltung schon von Hand im hochgeladenen Kostenblatt, <b>ersetzt der Vorgang diese Zeile</b> – sie wird nicht doppelt gezählt.
+    Die App schlägt die passende Zeile vor (Datum, Thema, Betrag); unter „Kostenblatt“ lässt sich das ändern. Abweichungen sind <span class="warn">markiert</span>.</p>
+  {% if proposed %}<p class="small"><span class="tag warn">{{ proposed|length }} Zuordnung{{ 'en sind' if proposed|length != 1 else ' ist' }} nur vorgeschlagen</span>
+    Bitte prüfen und „Zuordnung speichern“ – bis dahin rechnet die App mit den Vorschlägen.</p>{% endif %}
   {% if rows %}
+  <form method="post" action="/verwendungsnachweis/zuordnung">
   <div style="overflow-x:auto">
   <table>
-    <tr><th>Datum</th><th>Art</th><th>Thema</th><th>Ort</th><th style="text-align:right">Gesamtkosten</th><th style="text-align:right">Anteil KatS</th><th style="text-align:right">Kosten KatS</th><th>Stand</th></tr>
-    {% for e in rows %}
+    <tr><th>Datum</th><th>Art</th><th>Thema</th><th>Ort</th><th style="text-align:right">Gesamtkosten</th><th style="text-align:right">Anteil KatS</th><th style="text-align:right">Kosten KatS</th><th>Kostenblatt</th><th>Stand</th></tr>
+    {% for e in rows %}{% set b = paired.get(e.id) %}{% set d = diffs.get(e.id, []) %}
     <tr>
       <td class="small">{{ e.datum|datum }}</td>
       <td class="small">{{ e.art or '–' }}</td>
-      <td><a href="/vorgang/{{ e.id }}">{{ e.thema or e.title }}</a></td>
+      <td><a href="/vorgang/{{ e.id }}">{{ e.thema or e.title }}</a>{% if e.id in duplicates %} <span class="tag warn" title="Gleiches Datum und Thema wie ein anderer Vorgang">doppelt?</span>{% endif %}</td>
       <td class="small">{{ e.ort or '–' }}</td>
       <td style="text-align:right">{{ e.gesamt|eur }}</td>
       <td style="text-align:right">{{ e.anteil|pct }}</td>
       <td style="text-align:right">{{ e.kats|eur }}</td>
+      <td class="small">{% if e.status == final and basis %}
+        <select name="z:{{ e.id }}" style="width:auto;max-width:17em">
+          <option value="neu">neue Zeile</option>
+          {% for r in basis %}<option value="{{ r.row }}" {{ 'selected' if pairs.get(e.id) == r.row }}>Z. {{ r.row }}: {{ r.datum|datum }} {{ r.thema[:28] }} ({{ r.gesamt|eur }})</option>{% endfor %}
+        </select>{% if e.id in proposed %} <span class="tag warn">Vorschlag</span>{% endif %}
+        {% elif e.status == final %}neue Zeile{% else %}–{% endif %}</td>
       <td class="small">
         {% if e.status == final %}
           {% if e.id in written %}<span class="tag ok">Zeile {{ written[e.id] }}</span>
-          {% elif e.id in skipped %}<span class="tag">schon im Kostenblatt</span>
+          {% elif e.id in replaced %}<span class="tag ok">ersetzt Zeile {{ replaced[e.id] }}</span>
           {% else %}<span class="tag ok">fertig</span>{% endif %}
         {% else %}<span class="tag warn">{{ e.status }}</span>{% endif %}
       </td>
     </tr>
+    {% if b %}
+    <tr class="small muted">
+      <td class="{{ 'warn' if 'datum' in d }}">{{ b.datum|datum }}</td>
+      <td class="{{ 'warn' if 'art' in d }}">{{ b.art or '–' }}</td>
+      <td class="{{ 'warn' if 'thema' in d }}">↳ bisher Zeile {{ b.row }}: {{ b.thema }}</td>
+      <td>{{ b.ort or '–' }}</td>
+      <td style="text-align:right" class="{{ 'warn' if 'gesamt' in d }}">{{ b.gesamt|eur }}</td>
+      <td style="text-align:right" class="{{ 'warn' if 'anteil' in d }}">{{ b.anteil|pct }}</td>
+      <td></td>
+      <td colspan="2">{% if d %}{{ d|length }} Abweichung{{ 'en' if d|length != 1 }} – es gilt der Vorgang{% else %}gleich{% endif %}</td>
+    </tr>
+    {% endif %}
     {% endfor %}
   </table>
   </div>
+  {% if basis and pairs is not none %}<div class="actions row"><button class="primary">Zuordnung speichern &amp; neu berechnen</button></div>{% endif %}
+  </form>
   {% else %}
   <p class="muted">Noch keine Vorgänge.</p>
+  {% endif %}
+  {% if only_basis %}
+  <h3>Nur im hochgeladenen Kostenblatt (kein Vorgang)</h3>
+  <p class="small muted">Diese Zeilen bleiben unverändert stehen.</p>
+  <table class="small">
+    {% for b in only_basis %}<tr><td>Z. {{ b.row }}</td><td>{{ b.datum|datum }}</td><td>{{ b.art or '–' }}</td><td>{{ b.thema }}</td><td style="text-align:right">{{ b.gesamt|eur }}</td><td style="text-align:right">{{ b.anteil|pct }}</td></tr>{% endfor %}
+  </table>
   {% endif %}
 </div>
 {% endblock %}

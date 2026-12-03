@@ -16,6 +16,19 @@ Beim Aktualisieren bleiben die Daten erhalten.
   so ein Stapel aufgebaut sein muss. Jede Veranstaltung beginnt mit ihrem Abrechnungsbogen, ihre
   übrigen Blätter folgen direkt dahinter.
 - Diese Änderungsliste (CHANGELOG.md).
+- **Unterschriften auf der Teilnehmerliste.** Jede Zeile hat ein Häkchen „unterschrieben“. Beim
+  Einlesen erkennt die App selbst, in welchen Zeilen das Feld „Unterschrift“ ausgefüllt ist. Auf
+  der Seite steht „4 von 8 unterschrieben – 4 fehlen“ mit den Namen, die noch fehlen, in der
+  Vorgangsliste kurz „4/8 unterschrieben“. Schon erkannte Scans werden einmal nachträglich
+  ausgewertet. Aus Excel importierte Vorgänge zeigen nichts an, bis jemand Häkchen setzt.
+- **Verwendungsnachweis: keine doppelten Zeilen mehr.** Steht eine Veranstaltung schon von Hand
+  im hochgeladenen Kostenblatt, ersetzt der Vorgang jetzt diese Zeile. Bisher galt eine Zeile
+  nur bei exakt gleichem Datum und Thema als „schon vorhanden“. Schon ein Tippfehler im Thema oder
+  ein anderer Tag führten deshalb zu einer zweiten Zeile, und die Summen stimmten nicht mehr.
+  Die App schlägt die passende Zeile anhand von Datum, Thema und Betrag vor und zeigt die
+  Abweichungen darunter an. Unter „Kostenblatt“ lässt sich die Zuordnung ändern. Zwei Vorgänge
+  mit gleichem Datum und Thema werden beide eingetragen und als „doppelt?“ markiert, statt dass
+  einer stillschweigend wegfällt.
 
 ## 1.2.2 – 26.11.2026
 
