@@ -3,7 +3,7 @@
 Alle Versionen der Dotationslisten-App. Die Downloads stehen auf der jeweiligen Release-Seite.
 Beim Aktualisieren bleiben die Daten erhalten.
 
-## 1.2.3 – 26.11.2026
+## 1.2.3 – 03.12.2026
 
 - **Seiten verschieben.** Eine Seite, die im falschen Vorgang gelandet ist, lässt sich in einen
   anderen oder einen neuen Vorgang verschieben. Das geht auf Wunsch mit allen folgenden Seiten,
