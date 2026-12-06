@@ -12,6 +12,7 @@ import tempfile
 from pathlib import Path
 
 from . import config as C
+from . import vorlagengrafik
 from . import tools as T
 from . import workbook as W
 
@@ -23,11 +24,13 @@ def prepare(src: Path) -> None:
         if src.suffix.lower() == ".xlsx":
             xlsx = tmp_path / "vorlage.xlsx"
             shutil.copy(src, xlsx)
+            vorlagengrafik.extract(xlsx)
         else:
             original = tmp_path / ("vorlage-original" + src.suffix.lower())
             shutil.copy(src, original)
             xlsx = T.soffice_convert(original, tmp_path)
             shutil.copy(original, C.VORLAGE_DIR / original.name)
+            vorlagengrafik.extract(original)  # LibreOffice drops the logo in the page header
         W.blank_template(xlsx, tmp_path / "leer.xlsx")  # validates the field map against the file
         shutil.copy(xlsx, C.VORLAGE)
         shutil.copy(tmp_path / "leer.xlsx", C.VORLAGE_LEER)

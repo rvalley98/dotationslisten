@@ -22,6 +22,7 @@ from . import config as C
 from . import formulas as XF
 from . import tools as T
 from . import fields as F
+from . import vorlagengrafik
 
 
 class ValueError_(ValueError):
@@ -200,12 +201,18 @@ class FileLocked(RuntimeError):
     """Windows: the target file is open in Excel."""
 
 
-def _save(wb: openpyxl.Workbook, dst: Path) -> None:
+def _save(wb: openpyxl.Workbook, dst: Path, vorlage: bool = True) -> None:
+    """vorlage: a workbook made from the Abrechnung template - put back what openpyxl drops."""
     # Excel and LibreOffice recalculate every formula when the file is opened
     wb.calculation = CalcProperties(fullCalcOnLoad=True)
     dst.parent.mkdir(parents=True, exist_ok=True)
     tmp = dst.with_name(f".{dst.name}.tmp")
     wb.save(tmp)
+    try:
+        if vorlage:
+            vorlagengrafik.apply(tmp)  # openpyxl drops the logo in the page header and the text boxes
+    except Exception:  # noqa: BLE001 - the workbook is fine without it
+        logging.getLogger(__name__).exception("Logo und Textkästen der Vorlage nicht eingefügt")
     try:
         os.replace(tmp, dst)
     except PermissionError:

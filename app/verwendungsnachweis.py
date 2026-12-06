@@ -380,7 +380,7 @@ def generate(rows: list[dict[str, Any]], dst: Path, pairs: dict[str, int] | None
                   dt.datetime.fromisoformat(e["datum"]), e["gesamt"], e["anteil"]]
         for col, value in zip(range(4, 11), values):
             ws.cell(target, col).value = value
-    W._save(wb, dst)
+    W._save(wb, dst, vorlage=False)
     v = W.calculate(dst, [f"Verwendungsnachweis!{c}" for c in SUMMARY.values()] + RK.refs())
     return {
         "summary": {k: _plain(v[f"Verwendungsnachweis!{c}"]) for k, c in SUMMARY.items()},
