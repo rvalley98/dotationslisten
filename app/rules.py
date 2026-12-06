@@ -38,9 +38,10 @@ def unterschriften_liste(data: dict[str, Any]) -> dict[str, Any] | None:
     if not named:
         return None
     signed = [r for r in named if (r.get("unterschrieben") or "").strip()]
-    missing = [" ".join(p for p in ((r.get("vorname") or "").strip(), (r.get("name") or "").strip()) if p) for r in named
-               if r not in signed]
-    return {"namen": len(named), "unterschrieben": len(signed), "fehlen": missing}
+    fehlende = [{"name": (r.get("name") or "").strip(), "vorname": (r.get("vorname") or "").strip()}
+                for r in named if r not in signed]
+    missing = [" ".join(p for p in (x["vorname"], x["name"]) if p) for x in fehlende]
+    return {"namen": len(named), "unterschrieben": len(signed), "fehlen": missing, "fehlende": fehlende}
 
 
 def apply_teilnehmeranzahl(data: dict[str, Any], only_if_empty: bool = False) -> None:

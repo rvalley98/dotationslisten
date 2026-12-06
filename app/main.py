@@ -177,20 +177,85 @@ def _page(job: dict[str, Any], n: int) -> dict[str, Any]:
     raise HTTPException(404, "Seite nicht gefunden")
 
 
+SORTS = {"beginn": "Beginn", "thema": "Veranstaltung", "eingang": "Eingang", "seiten": "Seiten", "stand": "Stand"}
+SORT_COOKIE = "vorgaenge_sort"
+
+
+def _beginn(job: dict[str, Any]) -> str:
+    """Veranstaltungsbeginn as YYYY-MM-DD for sorting, "" when missing or unreadable."""
+    raw = ((job.get("data", {}).get("abrechnung") or {}).get("fields") or {}).get("beginn_datum")
+    try:
+        d = W.parse_date(raw)
+    except Exception:
+        return ""
+    return d.date().isoformat() if d else ""
+
+
+def _sort_rows(rows: list[dict[str, Any]], sort: str, desc: bool) -> list[dict[str, Any]]:
+    """Sort the overview; rows without a value (no date, no Thema) always go last."""
+    keys = {
+        "beginn": lambda r: r["beginn"],
+        "thema": lambda r: r["thema"].casefold(),
+        "eingang": lambda r: r["created"],
+        "seiten": lambda r: r["pages"],
+        # least finished first: open recognition, unchecked sheets, missing signatures
+        "stand": lambda r: (-r["open"], r["reviewed"] - r["sheets"], -len((r["unterschriften"] or {}).get("fehlen", []))),
+    }
+    key = keys[sort]
+    have = [r for r in rows if key(r) not in ("", None)]
+    return sorted(have, key=key, reverse=desc) + [r for r in rows if key(r) in ("", None)]
+
+
 @app.get("/")
-def index(request: Request):
+def index(request: Request, sort: str = "", dir: str = ""):
+    if sort not in SORTS:  # no choice in the URL: the last one used
+        sort, _, dir = (request.cookies.get(SORT_COOKIE) or "").partition(":")
+        if sort not in SORTS:
+            sort, dir = "eingang", "desc"
+    desc = dir != "asc"
     jobs = J.all_jobs()
     rows = [{
         "id": j["id"], "title": J.title(j), "created": j["created"].replace("T", " ")[:16], "source": j["source"],
+        "beginn": _beginn(j),
+        "thema": ((j.get("data", {}).get("abrechnung") or {}).get("fields") or {}).get("thema") or "",
         "pages": len(j["pages"]),
         "open": sum(p.get("recog") == J.R_OPEN for p in j["pages"]),
         "reviewed": len(j["reviewed"]), "sheets": sum(1 for p in j["pages"] if p.get("sheet")),
         "export": (j.get("export") or {}).get("file"),
         "unterschriften": rules.unterschriften_liste(j["data"]),
     } for j in jobs]
-    return templates.TemplateResponse(request, "index.html", {
-        "jobs": rows, "status": _status(), "sheets": F.SHEETS, "default_sheets": DEFAULT_MANUAL_SHEETS,
+    resp = templates.TemplateResponse(request, "index.html", {
+        "jobs": _sort_rows(rows, sort, desc), "sort": sort, "desc": desc, "sorts": SORTS,
+        "status": _status(), "sheets": F.SHEETS, "default_sheets": DEFAULT_MANUAL_SHEETS,
         "bulk": bulk, "last_import": last_import, "missing": sum(1 for j in jobs if _needs_export(j) and any(p.get("sheet") for p in j["pages"]))})
+    resp.set_cookie(SORT_COOKIE, f"{sort}:{'desc' if desc else 'asc'}", max_age=365 * 86400, samesite="lax")
+    return resp
+
+
+@app.get("/unterschriften")
+def missing_signatures(request: Request):
+    """Everyone who still has to sign a Teilnehmerliste, with the Vorgänge concerned."""
+    people: dict[str, dict[str, Any]] = {}
+    checked = unknown = 0
+    for j in J.all_jobs():
+        u = rules.unterschriften_liste(j["data"])
+        if u is None:
+            if ((j["data"].get("teilnehmer") or {}).get("tables") or {}).get("teilnehmer"):
+                unknown += 1
+            continue
+        checked += 1
+        n = next((p["n"] for p in j["pages"] if p.get("sheet") == "teilnehmer"), None)
+        for person in u["fehlende"]:
+            key = " ".join(person["name"].casefold().split()) + "|" + " ".join(person["vorname"].casefold().split())
+            entry = people.setdefault(key, {"name": person["name"], "vorname": person["vorname"], "vorgaenge": []})
+            thema = ((j["data"].get("abrechnung") or {}).get("fields") or {}).get("thema") or ""
+            entry["vorgaenge"].append({"id": j["id"], "title": thema or J.title(j), "beginn": _beginn(j), "seite": n})
+    rows = sorted(people.values(), key=lambda p: (p["name"].casefold(), p["vorname"].casefold()))
+    for p in rows:
+        p["vorgaenge"].sort(key=lambda v: v["beginn"] or "9999")
+    return templates.TemplateResponse(request, "unterschriften.html", {
+        "status": _status(), "people": rows, "checked": checked, "unknown": unknown,
+        "total": sum(len(p["vorgaenge"]) for p in rows)})
 
 
 DEFAULT_MANUAL_SHEETS = ("abrechnung", "teilnehmer", "tagegeld")

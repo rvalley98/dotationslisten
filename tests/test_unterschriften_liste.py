@@ -71,7 +71,8 @@ def test_summary_names_the_missing():
         {"name": "Low", "vorname": "Thea", "unterschrieben": ""},
         {"name": "", "vorname": "", "wohnort": "Greven", "unterschrieben": ""},
     ]}}}
-    assert rules.unterschriften_liste(data) == {"namen": 2, "unterschrieben": 1, "fehlen": ["Thea Low"]}
+    assert rules.unterschriften_liste(data) == {"namen": 2, "unterschrieben": 1, "fehlen": ["Thea Low"],
+                                              "fehlende": [{"name": "Low", "vorname": "Thea"}]}
     assert rules.unterschriften_liste({"teilnehmer": {"tables": {"teilnehmer": []}}}) is None
     imported = {"teilnehmer": {"tables": {"teilnehmer": [{"name": "Frye", "vorname": "Lukas"}]}}}
     assert rules.unterschriften_liste(imported) is None  # never recorded: no "0 von 1"
@@ -121,3 +122,42 @@ def test_old_vorgang_gets_ticks_from_its_scan(tmp_path, monkeypatch):
     rows = J.load(jid)["data"]["teilnehmer"]["tables"]["teilnehmer"]
     assert [r["unterschrieben"] for r in rows] == ["ja", "", "ja"] and rows[0]["name"] == "A"
     assert worker.tick_signatures_once() == 0  # only once
+
+
+def test_overview_sorts_and_lists_missing_signatures(data_dir, monkeypatch):
+    monkeypatch.setenv("WORKER", "0")
+    from fastapi.testclient import TestClient
+
+    from app import jobs as J
+    from app import main
+
+    def vorgang(client, beginn, thema, people):
+        r = client.post("/neu", data={"s:abrechnung": "1", "s:teilnehmer": "1"}, follow_redirects=False)
+        jid = r.headers["location"].split("/")[2]
+        n = next(p["n"] for p in J.load(jid)["pages"] if p["sheet"] == "teilnehmer")
+        form = {}
+        for i, (name, vorname, signed) in enumerate(people):
+            form.update({f"t:teilnehmer:{i}:name": name, f"t:teilnehmer:{i}:vorname": vorname})
+            if signed:
+                form[f"t:teilnehmer:{i}:unterschrieben"] = "1"
+        client.post(f"/vorgang/{jid}/seite/{n}", data=form)
+        J.update(jid, lambda j: j["data"].setdefault("abrechnung", {}).setdefault("fields", {}).update(beginn_datum=beginn, thema=thema))
+        return jid
+
+    with TestClient(main.app) as client:
+        vorgang(client, "14.03.2026", "Zweite", [("Frye", "Lukas", False), ("Low", "Thea", True)])
+        vorgang(client, "02.01.2026", "Erste", [("Frye", "Lukas", False), ("Adler", "Ida", False)])
+        vorgang(client, "", "Ohne Datum", [("Low", "Thea", True)])
+        text = client.get("/?sort=beginn&dir=asc").text
+        assert text.index("Erste") < text.index("Zweite") < text.index("Ohne Datum")
+        text = client.get("/?sort=beginn&dir=desc").text
+        assert text.index("Zweite") < text.index("Erste") < text.index("Ohne Datum")  # no date stays last
+        assert client.get("/").text.index("Zweite") < client.get("/").text.index("Erste")  # choice remembered
+        text = client.get("/?sort=thema&dir=asc").text
+        assert text.index("Erste") < text.index("Ohne Datum") < text.index("Zweite")
+
+        text = client.get("/unterschriften").text
+        assert "2 Personen" in text and "3 fehlende Unterschriften" in text
+        assert text.index("Adler") < text.index("Frye") and "Thea" not in text
+        frye = text[text.index("Frye"):]
+        assert frye.index("02.01.2026 Erste") < frye.index("14.03.2026 Zweite")

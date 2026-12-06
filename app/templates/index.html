@@ -62,10 +62,11 @@
   {% if jobs %}
   <div style="overflow-x:auto">
   <table>
-    <tr><th>Vorgang</th><th>Eingang</th><th>Seiten</th><th>Stand</th><th>Excel</th></tr>
+    <tr>{% for key, label in sorts.items() %}<th><a class="sort {{ 'on' if sort == key }}" href="/?sort={{ key }}&dir={{ 'asc' if sort == key and desc else 'desc' if sort == key else ('desc' if key in ('beginn', 'eingang') else 'asc') }}" title="nach {{ label }} sortieren">{{ label }}{% if sort == key %} {{ '▼' if desc else '▲' }}{% endif %}</a></th>{% endfor %}<th>Excel</th></tr>
     {% for j in jobs %}
     <tr>
-      <td><a href="/vorgang/{{ j.id }}">{{ j.title }}</a><div class="small muted">{{ j.source }}</div></td>
+      <td class="small" style="white-space:nowrap">{{ j.beginn|datum if j.beginn else '–' }}</td>
+      <td><a href="/vorgang/{{ j.id }}">{{ j.thema or j.title }}</a><div class="small muted">{{ j.source }}</div></td>
       <td class="small">{{ j.created }}</td>
       <td>{{ j.pages }}</td>
       <td class="small">

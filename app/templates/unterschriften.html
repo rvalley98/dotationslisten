@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="card">
+  <div class="row" style="justify-content:space-between">
+    <h1 style="margin:0">Fehlende Unterschriften</h1>
+    <button class="noprint" onclick="window.print()">Drucken</button>
+  </div>
+  <p class="small muted">Alle Personen, die auf einer Teilnehmerliste stehen, aber dort noch nicht unterschrieben haben – nach Name sortiert, mit den
+    Veranstaltungen. Hat jemand nachträglich unterschrieben, im Vorgang auf der Teilnehmerliste das Häkchen „unterschrieben“ setzen.
+    Ausgewertet: {{ checked }} Vorgänge mit Teilnehmerliste.{% if unknown %} {{ unknown }} weitere (aus Excel importiert) haben noch keine Häkchen und fehlen hier.{% endif %}</p>
+  {% if people %}
+  <p><b>{{ people|length }} Personen</b>, {{ total }} fehlende Unterschriften.</p>
+  <div style="overflow-x:auto">
+  <table>
+    <tr><th>Name</th><th>Vorname</th><th>Anzahl</th><th>Veranstaltungen</th></tr>
+    {% for p in people %}
+    <tr>
+      <td><b>{{ p.name or '–' }}</b></td>
+      <td>{{ p.vorname or '–' }}</td>
+      <td>{{ p.vorgaenge|length }}</td>
+      <td class="small">{% for v in p.vorgaenge %}<div><a href="/vorgang/{{ v.id }}{{ ('/seite/' ~ v.seite) if v.seite }}">{% if v.beginn %}{{ v.beginn|datum }} {% endif %}{{ v.title }}</a></div>{% endfor %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  </div>
+  {% else %}
+  <p class="ok">Keine fehlenden Unterschriften.</p>
+  {% endif %}
+</div>
+{% endblock %}
