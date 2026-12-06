@@ -64,6 +64,13 @@ def ready_files() -> list[Path]:
     return ready
 
 
+def forget(digest: str) -> None:
+    """A scan whose Vorgänge were all deleted may be read in again."""
+    index = _index()
+    if index.pop(digest, None) is not None:
+        (C.ARCHIV / INDEX).write_text(json.dumps(index, indent=1), "utf-8")
+
+
 def ingest(path: Path, recognize: bool) -> list[str]:
     """Scan file -> one or more Vorgänge. Returns the new job ids."""
     digest = _hash(path)

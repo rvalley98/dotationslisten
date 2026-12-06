@@ -30,7 +30,7 @@ def vn_xlsx() -> Path:
 @pytest.fixture()
 def data_dir(tmp_path, monkeypatch, template_xlsx):
     for name, sub in [("EINGANG", "eingang"), ("ARBEIT", "arbeit"), ("AUSGANG", "ausgang"),
-                      ("ARCHIV", "archiv"), ("VORLAGE_DIR", "vorlage")]:
+                      ("ARCHIV", "archiv"), ("VORLAGE_DIR", "vorlage"), ("PAPIERKORB", "papierkorb")]:
         monkeypatch.setattr(C, name, tmp_path / sub)
     monkeypatch.setattr(C, "VORLAGE", tmp_path / "vorlage" / "vorlage.xlsx")
     monkeypatch.setattr(C, "VORLAGE_LEER", tmp_path / "vorlage" / "vorlage-leer.xlsx")

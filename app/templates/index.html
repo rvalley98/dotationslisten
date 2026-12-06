@@ -11,9 +11,10 @@
   </form>
 </div>
 {% endif %}
+{% if msg %}<div class="card small ok">{{ msg }}</div>{% endif %}
 <div class="card">
   <div class="row" style="justify-content:space-between">
-    <h1 style="margin:0">Vorgänge</h1>
+    <h1 style="margin:0">Vorgänge{% if jahr %} {{ jahr }}{% endif %}</h1>
     <form method="post" action="/upload" enctype="multipart/form-data" class="row">
       <input type="file" name="files" multiple accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff">
       <button>Scans hochladen</button>
@@ -25,7 +26,7 @@
     <form method="post" action="/excel" class="row" style="margin:0">
       <span class="small muted">Excel:</span>
       <button name="mode" value="fehlende" class="small" {{ 'disabled' if bulk.running or not status.template else '' }}>Fehlende erzeugen ({{ missing }})</button>
-      <button name="mode" value="alle" class="small" {{ 'disabled' if bulk.running or not status.template else '' }}>Alle neu erzeugen</button>
+      <button name="mode" value="alle" class="small" {{ 'disabled' if bulk.running or not status.template else '' }}>Alle{% if jahr %} aus {{ jahr }}{% endif %} neu erzeugen</button>
     </form>
     {% if bulk.running %}
     <span class="small warn">Erzeuge {{ bulk.done + bulk.errors|length + 1 }} von {{ bulk.total }} … (Seite aktualisiert sich)</span>
@@ -62,9 +63,10 @@
   {% if jobs %}
   <div style="overflow-x:auto">
   <table>
-    <tr>{% for key, label in sorts.items() %}<th><a class="sort {{ 'on' if sort == key }}" href="/?sort={{ key }}&dir={{ 'asc' if sort == key and desc else 'desc' if sort == key else ('desc' if key in ('beginn', 'eingang') else 'asc') }}" title="nach {{ label }} sortieren">{{ label }}{% if sort == key %} {{ '▼' if desc else '▲' }}{% endif %}</a></th>{% endfor %}<th>Excel</th></tr>
+    <tr><th><input type="checkbox" title="alle auswählen" onclick="document.querySelectorAll('input[name=auswahl]').forEach(c => c.checked = this.checked)"></th>{% for key, label in sorts.items() %}<th><a class="sort {{ 'on' if sort == key }}" href="/?sort={{ key }}&dir={{ 'asc' if sort == key and desc else 'desc' if sort == key else ('desc' if key in ('beginn', 'eingang') else 'asc') }}" title="nach {{ label }} sortieren">{{ label }}{% if sort == key %} {{ '▼' if desc else '▲' }}{% endif %}</a></th>{% endfor %}<th>Excel</th></tr>
     {% for j in jobs %}
     <tr>
+      <td><input type="checkbox" name="auswahl" value="{{ j.id }}" form="auswahl"></td>
       <td class="small" style="white-space:nowrap">{{ j.beginn|datum if j.beginn else '–' }}</td>
       <td><a href="/vorgang/{{ j.id }}">{{ j.thema or j.title }}</a><div class="small muted">{{ j.source }}</div></td>
       <td class="small">{{ j.created }}</td>
@@ -80,8 +82,13 @@
     {% endfor %}
   </table>
   </div>
+  <form method="post" action="/vorgaenge/loeschen" id="auswahl" class="row small" style="margin-top:10px">Ausgewählte:
+    <label><input type="checkbox" name="sicher" value="1"> wirklich löschen</label>
+    <button class="small" {{ 'disabled' if busy else '' }}>Löschen</button>
+    <span class="muted">Gelöschte Vorgänge kommen mit ihrer Excel in den Ordner „papierkorb“ im Datenordner.</span>
+  </form>
   {% else %}
-  <p class="muted">Noch keine Scans.</p>
+  <p class="muted">{% if jahr %}Keine Vorgänge aus {{ jahr }}.{% else %}Noch keine Scans.{% endif %}</p>
   {% endif %}
 </div>
 {% endblock %}

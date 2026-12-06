@@ -168,6 +168,16 @@ table.t td { padding:3px 4px; border:0; } table.t th { padding:3px 4px; }
       <p class="small">Gesamtkosten <b>{{ s.gesamt|eur }}</b> · Anteil KatS {{ s.anteil|pct }} · Kosten KatS <b>{{ s.kats|eur }}</b>
         · <a href="/verwendungsnachweis">Verwendungsnachweis</a></p>{% endif %}
     </div>
+
+    <details class="card" id="loeschen">
+      <summary class="small" style="cursor:pointer">Vorgang löschen</summary>
+      <form method="post" action="/vorgang/{{ job.id }}/loeschen" class="row" style="margin-top:8px">
+        <label class="small"><input type="checkbox" name="sicher" value="1" required> wirklich löschen</label>
+        <button class="small">Löschen</button>
+      </form>
+      <p class="small muted" style="margin:6px 0 0">Der ganze Vorgang mit allen {{ job.pages|length }} Seite(n) und seiner Excel kommt in den
+        Ordner „papierkorb“ im Datenordner. Von dort lässt er sich zurückholen: den Ordner zurück nach „arbeit“ legen.</p>
+    </details>
   </div>
 </div>
 {% endblock %}

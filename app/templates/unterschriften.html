@@ -2,7 +2,7 @@
 {% block main %}
 <div class="card">
   <div class="row" style="justify-content:space-between">
-    <h1 style="margin:0">Fehlende Unterschriften</h1>
+    <h1 style="margin:0">Fehlende Unterschriften{% if jahr %} {{ jahr }}{% endif %}</h1>
     <button class="noprint" onclick="window.print()">Drucken</button>
   </div>
   <p class="small muted">Alle Personen, die auf einer Teilnehmerliste stehen, aber dort noch nicht unterschrieben haben – nach Name sortiert, mit den

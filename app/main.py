@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import copy
+import datetime as dt
+import re
 import platform
 import urllib.parse
 import json
@@ -27,6 +29,7 @@ from . import config as C
 from . import fields as F
 from . import jobs as J
 from . import importer
+from . import intake
 from . import pages as P
 from . import raumkosten as RK
 from . import rules
@@ -177,6 +180,46 @@ def _page(job: dict[str, Any], n: int) -> dict[str, Any]:
     raise HTTPException(404, "Seite nicht gefunden")
 
 
+JAHR_COOKIE = "abrechnungsjahr"
+
+
+def _jahr(request: Request) -> str:
+    """The chosen Abrechnungsjahr ("2026") or "" for all years."""
+    j = request.cookies.get(JAHR_COOKIE) or ""
+    return j if re.fullmatch(r"\d{4}", j) else ""
+
+
+def _im_jahr(job: dict[str, Any], jahr: str) -> bool:
+    """A Vorgang without a readable Veranstaltungsbeginn shows in every year - it still needs a date."""
+    b = _beginn(job)
+    return not jahr or not b or b.startswith(jahr)
+
+
+def _jahre() -> list[str]:
+    years = {_beginn(j)[:4] for j in J.all_jobs()} - {""}
+    years.add(str(dt.date.today().year))
+    return sorted(years, reverse=True)
+
+
+def _jahr_auswahl(request: Request) -> dict[str, Any]:
+    return {"jahr": _jahr(request), "jahre": _jahre()}
+
+
+templates.env.globals["jahr_auswahl"] = _jahr_auswahl
+
+
+@app.get("/jahr")
+def set_year(wert: str = "", zurueck: str = "/"):
+    if not zurueck.startswith("/") or zurueck.startswith("//"):
+        zurueck = "/"
+    resp = RedirectResponse(zurueck, 303)
+    if re.fullmatch(r"\d{4}", wert):
+        resp.set_cookie(JAHR_COOKIE, wert, max_age=365 * 86400, samesite="lax")
+    else:
+        resp.delete_cookie(JAHR_COOKIE)
+    return resp
+
+
 SORTS = {"beginn": "Beginn", "thema": "Veranstaltung", "eingang": "Eingang", "seiten": "Seiten", "stand": "Stand"}
 SORT_COOKIE = "vorgaenge_sort"
 
@@ -213,7 +256,8 @@ def index(request: Request, sort: str = "", dir: str = ""):
         if sort not in SORTS:
             sort, dir = "eingang", "desc"
     desc = dir != "asc"
-    jobs = J.all_jobs()
+    jahr = _jahr(request)
+    jobs = [j for j in J.all_jobs() if _im_jahr(j, jahr)]
     rows = [{
         "id": j["id"], "title": J.title(j), "created": j["created"].replace("T", " ")[:16], "source": j["source"],
         "beginn": _beginn(j),
@@ -225,7 +269,8 @@ def index(request: Request, sort: str = "", dir: str = ""):
         "unterschriften": rules.unterschriften_liste(j["data"]),
     } for j in jobs]
     resp = templates.TemplateResponse(request, "index.html", {
-        "jobs": _sort_rows(rows, sort, desc), "sort": sort, "desc": desc, "sorts": SORTS,
+        "jobs": _sort_rows(rows, sort, desc), "sort": sort, "desc": desc, "sorts": SORTS, "jahr": jahr,
+        "msg": request.query_params.get("msg", ""), "busy": bool(bulk.get("running")),
         "status": _status(), "sheets": F.SHEETS, "default_sheets": DEFAULT_MANUAL_SHEETS,
         "bulk": bulk, "last_import": last_import, "missing": sum(1 for j in jobs if _needs_export(j) and any(p.get("sheet") for p in j["pages"]))})
     resp.set_cookie(SORT_COOKIE, f"{sort}:{'desc' if desc else 'asc'}", max_age=365 * 86400, samesite="lax")
@@ -237,7 +282,10 @@ def missing_signatures(request: Request):
     """Everyone who still has to sign a Teilnehmerliste, with the Vorgänge concerned."""
     people: dict[str, dict[str, Any]] = {}
     checked = unknown = 0
+    jahr = _jahr(request)
     for j in J.all_jobs():
+        if not _im_jahr(j, jahr):
+            continue
         u = rules.unterschriften_liste(j["data"])
         if u is None:
             if ((j["data"].get("teilnehmer") or {}).get("tables") or {}).get("teilnehmer"):
@@ -254,7 +302,7 @@ def missing_signatures(request: Request):
     for p in rows:
         p["vorgaenge"].sort(key=lambda v: v["beginn"] or "9999")
     return templates.TemplateResponse(request, "unterschriften.html", {
-        "status": _status(), "people": rows, "checked": checked, "unknown": unknown,
+        "status": _status(), "people": rows, "checked": checked, "unknown": unknown, "jahr": jahr,
         "total": sum(len(p["vorgaenge"]) for p in rows)})
 
 
@@ -605,7 +653,8 @@ async def export_many(request: Request):
     with _bulk_lock:
         if bulk.get("running"):
             return RedirectResponse("/", 303)
-        jobs = [j for j in J.all_jobs() if any(p.get("sheet") for p in j["pages"])]
+        jahr = _jahr(request)
+        jobs = [j for j in J.all_jobs() if any(p.get("sheet") for p in j["pages"]) and _im_jahr(j, jahr)]
         waiting = [j for j in jobs if any(p.get("recog") == J.R_OPEN for p in j["pages"])]
         # "alle" keeps the files of imported Vorgänge (still unchanged): they are the originals
         todo = [j["id"] for j in jobs if j not in waiting
@@ -616,6 +665,52 @@ async def export_many(request: Request):
         if todo:
             threading.Thread(target=_bulk_run, args=(todo,), daemon=True, name="excel").start()
     return RedirectResponse("/", 303)
+
+
+def _delete_jobs(ids: list[str]) -> list[dict[str, Any]]:
+    """Move Vorgänge into the Papierkorb. A scan none of whose Vorgänge is left can be read in again."""
+    if bulk.get("running"):
+        raise HTTPException(409, "Gerade werden Excel-Dateien erzeugt – bitte danach löschen")
+    gone = []
+    for job_id in ids:
+        try:
+            gone.append(J.trash(job_id))
+        except KeyError:
+            continue
+    left = {j.get("source_hash") for j in J.all_jobs()}
+    for h in {j.get("source_hash") for j in gone} - left - {None, ""}:
+        intake.forget(h)
+    return gone
+
+
+def _deleted_note(gone: list[dict[str, Any]]) -> str:
+    if not gone:
+        return "Nichts gelöscht"
+    what = f"„{J.title(gone[0])}“" if len(gone) == 1 else f"{len(gone)} Vorgänge"
+    return f"{what} in den Papierkorb verschoben (Ordner „papierkorb“ im Datenordner)"
+
+
+@app.post("/vorgang/{job_id}/loeschen")
+async def delete_job(request: Request, job_id: str):
+    form = await request.form()
+    _job(job_id)
+    if form.get("sicher") != "1":  # the form requires the tick: only reached without a browser
+        return RedirectResponse(f"/vorgang/{job_id}", 303)
+    gone = _delete_jobs([job_id])
+    return RedirectResponse("/?msg=" + urllib.parse.quote(_deleted_note(gone)), 303)
+
+
+@app.post("/vorgaenge/loeschen")
+async def delete_jobs(request: Request):
+    form = await request.form()
+    ids = [str(i) for i in form.getlist("auswahl")]
+    if not ids:
+        note = "Nichts ausgewählt"
+    elif form.get("sicher") != "1":
+        note = "Zum Löschen bitte „wirklich löschen“ anhaken"
+    else:
+        note = _deleted_note(_delete_jobs(ids))
+    return RedirectResponse("/?msg=" + urllib.parse.quote(note), 303)
 
 
 @app.get("/vorgang/{job_id}/download")

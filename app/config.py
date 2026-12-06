@@ -17,6 +17,7 @@ EINGANG = DATA_DIR / "eingang"      # scanner target folder (SMB share)
 ARBEIT = DATA_DIR / "arbeit"        # one folder per Vorgang
 AUSGANG = DATA_DIR / "ausgang"      # filled workbooks
 ARCHIV = DATA_DIR / "archiv"        # original scans after intake
+PAPIERKORB = DATA_DIR / "papierkorb"  # deleted Vorgänge (folder and Excel), to restore by hand
 VORLAGE_DIR = DATA_DIR / "vorlage"
 VORLAGE = VORLAGE_DIR / "vorlage.xlsx"          # converted template
 VORLAGE_LEER = VORLAGE_DIR / "vorlage-leer.xlsx"  # template without the Muster example data

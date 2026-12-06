@@ -74,6 +74,19 @@ def update(job_id: str, fn) -> dict[str, Any]:
         return job
 
 
+def trash(job_id: str) -> dict[str, Any]:
+    """Move a Vorgang (its folder and its Excel) into the Papierkorb. Returns the job."""
+    with LOCK:
+        job = load(job_id)
+        target = C.PAPIERKORB / f"{dt.datetime.now().strftime('%Y-%m-%d %H.%M.%S')} {job_id}"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(job_dir(job_id)), str(target))
+        name = (job.get("export") or {}).get("file")
+        if name and (C.AUSGANG / name).exists():
+            shutil.move(str(C.AUSGANG / name), str(target / name))
+        return job
+
+
 def assign_sheets(kinds: list[str]) -> list[str | None]:
     """Page kinds of one Vorgang -> worksheet keys (Fahrtkosten 1-5 in order, others once)."""
     used: set[str] = set()

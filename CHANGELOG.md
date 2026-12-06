@@ -3,6 +3,16 @@
 Alle Versionen der Dotationslisten-App. Die Downloads stehen auf der jeweiligen Release-Seite.
 Beim Aktualisieren bleiben die Daten erhalten.
 
+## Unveröffentlicht
+
+- **Vorgänge löschen.** Im Vorgang unten „Vorgang löschen“, auf der Übersicht mehrere anhaken und
+  „Löschen“. Gelöschte Vorgänge kommen mit ihrer Excel in den Ordner „papierkorb“ im Datenordner
+  und lassen sich von dort zurückholen. Ein Scan, von dem kein Vorgang mehr übrig ist, kann neu
+  eingelesen werden.
+- **Umschalter „Abrechnungsjahr“** oben in der Leiste. Die Übersicht, „Fehlende Unterschriften“ und
+  „Excel erzeugen“ beziehen sich dann nur auf dieses Jahr, nach dem Veranstaltungsbeginn. Vorgänge
+  ohne Datum stehen in jedem Jahr, bis sie eins haben. Die App merkt sich die Wahl.
+
 ## 1.2.5 – 06.12.2026
 
 - **DLRG-Logo und Hinweistexte wieder in der Excel.** Das Logo oben rechts in der Kopfzeile und die
