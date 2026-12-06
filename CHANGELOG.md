@@ -3,6 +3,14 @@
 Alle Versionen der Dotationslisten-App. Die Downloads stehen auf der jeweiligen Release-Seite.
 Beim Aktualisieren bleiben die Daten erhalten.
 
+## 1.2.4 – 06.12.2026
+
+- **Vorgänge sortieren.** Die Übersicht hat eine eigene Spalte „Beginn“ (Veranstaltungsbeginn). Ein Klick
+  auf eine Spaltenüberschrift sortiert nach Beginn, Veranstaltung, Eingang, Seiten oder Stand, ein zweiter dreht
+  die Reihenfolge um. Die App merkt sich die Wahl.
+- **Reiter „Fehlende Unterschriften“.** Er listet alle Personen, die auf einer Teilnehmerliste noch nicht
+  unterschrieben haben, mit den Veranstaltungen und einem Link zur Liste. Die Liste lässt sich drucken.
+
 ## 1.2.3 – 03.12.2026
 
 - **Seiten verschieben.** Eine Seite, die im falschen Vorgang gelandet ist, lässt sich in einen
