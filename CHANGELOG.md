@@ -3,7 +3,7 @@
 Alle Versionen der Dotationslisten-App. Die Downloads stehen auf der jeweiligen Release-Seite.
 Beim Aktualisieren bleiben die Daten erhalten.
 
-## Unveröffentlicht
+## 1.2.6 – 06.12.2026
 
 - **Vorgänge löschen.** Im Vorgang unten „Vorgang löschen“, auf der Übersicht mehrere anhaken und
   „Löschen“. Gelöschte Vorgänge kommen mit ihrer Excel in den Ordner „papierkorb“ im Datenordner
