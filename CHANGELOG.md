@@ -3,6 +3,14 @@
 Alle Versionen der Dotationslisten-App. Die Downloads stehen auf der jeweiligen Release-Seite.
 Beim Aktualisieren bleiben die Daten erhalten.
 
+## 1.2.5 – 06.12.2026
+
+- **DLRG-Logo und Hinweistexte wieder in der Excel.** Das Logo oben rechts in der Kopfzeile und die
+  Textkästen der Vorlage fehlten in den erzeugten Dateien. Dazu gehören der Hinweis zur
+  Veranstaltungsart und „(je 12€)“ und „(je 7€)“ beim Tagegeld. Die App liest das Logo jetzt aus
+  der Original-Vorlage und setzt beides beim Erzeugen wieder ein. Schon erzeugte Dateien bekommen
+  es mit „Alle neu erzeugen“.
+
 ## 1.2.4 – 06.12.2026
 
 - **Vorgänge sortieren.** Die Übersicht hat eine eigene Spalte „Beginn“ (Veranstaltungsbeginn). Ein Klick
